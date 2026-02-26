@@ -465,7 +465,9 @@ def validate_link_and_fetch(
 	)
 
 	if not search_result:
-		return {}  # does not exist or filtered out
+		if filters and not query:
+			return {"__filtered_out": True}
+		return {}
 
 	values = None
 	is_virtual_dt = bool(meta.get("is_virtual"))
