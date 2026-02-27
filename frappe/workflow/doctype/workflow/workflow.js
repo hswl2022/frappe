@@ -109,9 +109,10 @@ frappe.ui.form.on("Workflow", {
 			return;
 		}
 		frappe.model.with_doctype(doc.document_type, () => {
-			const fieldnames = frappe
-				.get_meta(doc.document_type)
-				.fields.filter((field) => !frappe.model.no_value_type.includes(field.fieldtype))
+			const meta = frappe.get_meta(doc.document_type);
+			const is_submittable = meta.is_submittable;
+			const fieldnames = meta.fields
+				.filter((field) => !frappe.model.no_value_type.includes(field.fieldtype))
 				.map((field) => field.fieldname);
 
 			frm.fields_dict.states.grid.update_docfield_property(
@@ -119,6 +120,33 @@ frappe.ui.form.on("Workflow", {
 				"options",
 				[""].concat(fieldnames)
 			);
+
+			frm.fields_dict.states.grid.update_docfield_property(
+				"doc_status",
+				"read_only",
+				!is_submittable
+			);
+
+			if (!is_submittable) {
+				let affected_states = [];
+				frm.doc.states.forEach((row) => {
+					if (parseInt(row.doc_status || 0) !== 0) {
+						affected_states.push(row.state);
+						row.doc_status = "0";
+					}
+				});
+				if (affected_states.length) {
+					frm.refresh_field("states");
+					frappe.msgprint({
+						title: __("Doc Status Reset"),
+						message: __(
+							"The <b>Doc Status</b> for all states has been reset to <b>0</b> because <b>{0}</b> is not submittable",
+							[frm.doc.document_type]
+						),
+						indicator: "orange",
+					});
+				}
+			}
 		});
 	},
 	create_warning_dialog: function (frm) {

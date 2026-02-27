@@ -12,6 +12,7 @@ export const useStore = defineStore("workflow-builder-store", () => {
 	let statefields = ref([]);
 	let transitionfields = ref([]);
 	let ref_history = ref(null);
+	let is_submittable = ref(true);
 
 	async function fetch() {
 		await frappe.model.clear_doc("Workflow", workflow_name.value);
@@ -60,6 +61,9 @@ export const useStore = defineStore("workflow-builder-store", () => {
 			[];
 
 		workflow.value.elements = get_workflow_elements(workflow_doc.value, workflow_data);
+
+		await update_is_submittable();
+		reset_non_submittable_states();
 
 		setup_undo_redo();
 		setup_breadcrumbs();
@@ -135,13 +139,46 @@ export const useStore = defineStore("workflow-builder-store", () => {
 		frappe.breadcrumbs.$breadcrumbs.append(breadcrumbs);
 	}
 
+	async function update_is_submittable() {
+		if (!workflow_doc.value?.document_type) {
+			is_submittable.value = true;
+			return;
+		}
+		await frappe.model.with_doctype(workflow_doc.value.document_type);
+		is_submittable.value =
+			frappe.get_meta(workflow_doc.value.document_type)?.is_submittable || false;
+	}
+
+	function reset_non_submittable_states() {
+		if (is_submittable.value) return;
+
+		let affected_states = [];
+		workflow.value.elements.forEach((el) => {
+			if (el.type === "state" && el.data.doc_status && el.data.doc_status !== "Draft") {
+				affected_states.push(el.data.state);
+				el.data.doc_status = "Draft";
+			}
+		});
+
+		if (affected_states.length) {
+			frappe.msgprint({
+				title: __("Doc Status Reset"),
+				message: __(
+					"The <b>Doc Status</b> for all states has been reset to <b>Draft</b> because <b>{0}</b> is not submittable",
+					[workflow_doc.value.document_type]
+				),
+				indicator: "orange",
+			});
+		}
+	}
+
 	function get_state_df(data) {
 		let doc_status_map = {
 			Draft: 0,
 			Submitted: 1,
 			Cancelled: 2,
 		};
-		data.doc_status = doc_status_map[data.doc_status];
+		data.doc_status = is_submittable.value ? doc_status_map[data.doc_status] : 0;
 		return data;
 	}
 
@@ -234,5 +271,8 @@ export const useStore = defineStore("workflow-builder-store", () => {
 		reset_changes,
 		save_changes,
 		setup_undo_redo,
+		is_submittable,
+		update_is_submittable,
+		reset_non_submittable_states,
 	};
 });
