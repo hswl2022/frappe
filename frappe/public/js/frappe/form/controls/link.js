@@ -62,6 +62,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 	}
 
 	show_link_and_clear_buttons() {
+		if (this.df.invalid) return;
 		if (this.$input.val() && this.get_options()) {
 			const doctype = this.get_options();
 			const name = this.get_input_value();
@@ -906,6 +907,8 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 
 		// to avoid unnecessary request
 		if (!value) {
+			this.df.invalid = false;
+			this.set_invalid?.();
 			update_dependant_fields();
 			return value;
 		}
@@ -938,6 +941,21 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			.then((response) => {
 				if (!response) return;
 
+				if (response.__filtered_out) {
+					this.df.invalid = true;
+					this.set_invalid?.();
+					frappe.show_alert({
+						message: __(
+							"{0}: {1} does not satisfy the filter conditions for this field.",
+							[__(this.df.label || this.df.fieldname), value]
+						),
+						indicator: "red",
+					});
+					return value;
+				}
+
+				this.df.invalid = false;
+				this.set_invalid?.();
 				update_dependant_fields(response);
 				return response.name;
 			});
